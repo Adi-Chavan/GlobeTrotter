@@ -14,7 +14,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
-import { Shield, User } from 'lucide-react';
+import { Shield, User, MapPin } from 'lucide-react';
 
 const Navbar = () => {
   const user = useAtomValue(authUserAtom);
@@ -58,6 +58,18 @@ const Navbar = () => {
         <div className="hidden md:flex items-center gap-3">
           {user ? (
             <>
+              <NavLink
+                to="/trips/my"
+                className={({ isActive }) =>
+                  `text-sm px-3 py-2 rounded-md transition-colors ${
+                    isActive
+                      ? 'bg-primary text-primary-foreground'
+                      : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                  }`
+                }
+              >
+                My Trips
+              </NavLink>
               <NavLink
                 to="/community"
                 className={({ isActive }) =>
@@ -163,6 +175,12 @@ const Navbar = () => {
                     className="text-sm px-3 py-2 rounded-md transition-colors hover:bg-muted"
                   >
                     Profile
+                  </Link>
+                  <Link
+                    to="/trips/my"
+                    className="text-sm px-3 py-2 rounded-md transition-colors hover:bg-muted"
+                  >
+                    My Trips
                   </Link>
                   {isAdmin && (
                     <>

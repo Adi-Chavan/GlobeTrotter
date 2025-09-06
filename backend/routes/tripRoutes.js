@@ -59,4 +59,36 @@ router.put('/:id/stops/:stopId', authMiddleware, tripController.updateStop);
 // @access  Private (only trip owner)
 router.delete('/:id/stops/:stopId', authMiddleware, tripController.deleteStop);
 
+// Place routes
+// @route   POST /api/trips/:id/stops/:stopId/places
+// @desc    Add a place to a stop
+// @access  Private (only trip owner)
+router.post('/:id/stops/:stopId/places', authMiddleware, tripController.addPlace);
+
+// @route   PUT /api/trips/:id/stops/:stopId/places/:placeId
+// @desc    Update a place
+// @access  Private (only trip owner)
+router.put('/:id/stops/:stopId/places/:placeId', authMiddleware, tripController.updatePlace);
+
+// @route   DELETE /api/trips/:id/stops/:stopId/places/:placeId
+// @desc    Delete a place
+// @access  Private (only trip owner)
+router.delete('/:id/stops/:stopId/places/:placeId', authMiddleware, tripController.deletePlace);
+
+// Activity routes
+// @route   POST /api/trips/:id/stops/:stopId/places/:placeId/activities
+// @desc    Add an activity to a place
+// @access  Private (only trip owner)
+router.post('/:id/stops/:stopId/places/:placeId/activities', authMiddleware, tripController.addActivity);
+
+// @route   PUT /api/trips/:id/stops/:stopId/places/:placeId/activities/:activityId
+// @desc    Update an activity
+// @access  Private (only trip owner)
+router.put('/:id/stops/:stopId/places/:placeId/activities/:activityId', authMiddleware, tripController.updateActivity);
+
+// @route   DELETE /api/trips/:id/stops/:stopId/places/:placeId/activities/:activityId
+// @desc    Delete an activity
+// @access  Private (only trip owner)
+router.delete('/:id/stops/:stopId/places/:placeId/activities/:activityId', authMiddleware, tripController.deleteActivity);
+
 export default router;

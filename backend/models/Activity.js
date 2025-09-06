@@ -6,7 +6,7 @@ const activitySchema = new mongoose.Schema({
         ref: 'Place',
         required: true
     },
-    title: {
+    name: {
         type: String,
         required: true,
         trim: true
@@ -15,18 +15,35 @@ const activitySchema = new mongoose.Schema({
         type: String,
         trim: true
     },
+    cost: {
+        type: Number,
+        default: 0
+    },
+    duration: {
+        type: String,
+        trim: true
+    },
+    scheduledTime: {
+        type: Date
+    },
+    category: {
+        type: String,
+        trim: true
+    },
+    // Legacy fields for backward compatibility
+    title: {
+        type: String,
+        trim: true
+    },
     expense: {
         type: mongoose.Schema.Types.Decimal128,
-        required: true,
         default: 0
     },
     startTime: {
-        type: Date,
-        required: true
+        type: Date
     },
     endTime: {
-        type: Date,
-        required: true
+        type: Date
     }
 }, {
     timestamps: true

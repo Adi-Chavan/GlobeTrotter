@@ -7,6 +7,9 @@ import { authUserAtom } from './lib/auth.atoms';
 import Login from './components/Auth/Login';
 import Signup from './components/Auth/Signup';
 import UserProfile from './components/Profile/UserProfile';
+import TripCreateForm from './components/Trip/TripCreateForm';
+import MyTripsList from './components/Trip/MyTripsList';
+import TripDetailView from './components/TripDetailView';
 
 function App() {
   const user = useAtomValue(authUserAtom);
@@ -31,13 +34,23 @@ function App() {
           element={user ? <UserProfile /> : <Navigate to="/login" replace />}
         />
 
+        {/* Trip Routes */}
+        <Route
+          path="/trips/my"
+          element={user ? <MyTripsList /> : <Navigate to="/login" replace />}
+        />
+        <Route
+          path="/trips/new"
+          element={user ? <TripCreateForm /> : <Navigate to="/login" replace />}
+        />
+        <Route
+          path="/trips/:tripId"
+          element={user ? <TripDetailView /> : <Navigate to="/login" replace />}
+        />
+
         {/* Protected routes - add these back when you have the components */}
         {/* 
         <Route path="/explore" element={<TripsList />} />
-        <Route
-          path="/trips/new"
-          element={user ? <TripCreate /> : <Navigate to="/login" replace />}
-        />
         <Route
           path="/trips/:id"
           element={user ? <TripRedirect /> : <Navigate to="/login" replace />}

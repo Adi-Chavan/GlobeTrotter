@@ -77,7 +77,39 @@ const getMyTrips = async (req, res) => {
         const trips = await Trip.find({ ownerId: req.user.id })
             .sort({ createdAt: -1 });
 
-        res.json({ trips });
+        // Calculate spent amount for each trip
+        const tripsWithSpent = await Promise.all(
+            trips.map(async (trip) => {
+                // Get all stops for this trip
+                const stops = await TripStop.find({ tripId: trip._id });
+                
+                // Get all places for these stops
+                const stopIds = stops.map(stop => stop._id);
+                const places = await Place.find({ 
+                    $or: [
+                        { stopId: { $in: stopIds } },
+                        { tripStopId: { $in: stopIds } }
+                    ]
+                });
+                
+                // Get all activities for these places
+                const placeIds = places.map(place => place._id);
+                const activities = await Activity.find({ placeId: { $in: placeIds } });
+                
+                // Calculate total spent
+                const totalSpent = activities.reduce((sum, activity) => {
+                    const cost = parseFloat(activity.cost) || 0;
+                    return sum + cost;
+                }, 0);
+                
+                return {
+                    ...trip.toObject(),
+                    totalSpent: totalSpent
+                };
+            })
+        );
+
+        res.json({ trips: tripsWithSpent });
     } catch (error) {
         res.status(500).json({ message: 'Server error', error: error.message });
     }
@@ -195,13 +227,28 @@ const deleteTrip = async (req, res) => {
 const getTripStops = async (req, res) => {
     try {
         const stops = await TripStop.find({ tripId: req.params.id })
-            .sort({ startDate: 1 });
+            .sort({ order: 1, createdAt: 1 });
 
-        // Get places for each stop
+        // Get places and activities for each stop
         const stopsWithPlaces = await Promise.all(
             stops.map(async (stop) => {
-                const places = await Place.find({ tripStopId: stop._id });
-                return { ...stop.toObject(), places };
+                // Find places using both old and new field names
+                const places = await Place.find({ 
+                    $or: [
+                        { stopId: stop._id },
+                        { tripStopId: stop._id }
+                    ]
+                });
+                
+                // Get activities for each place
+                const placesWithActivities = await Promise.all(
+                    places.map(async (place) => {
+                        const activities = await Activity.find({ placeId: place._id });
+                        return { ...place.toObject(), activities };
+                    })
+                );
+                
+                return { ...stop.toObject(), places: placesWithActivities };
             })
         );
 
@@ -303,6 +350,185 @@ const deleteStop = async (req, res) => {
     }
 };
 
+// @desc    Add a place to a stop
+// @route   POST /api/trips/:id/stops/:stopId/places
+// @access  Private
+const addPlace = async (req, res) => {
+    try {
+        const { id: tripId, stopId } = req.params;
+        
+        // Verify trip exists and user owns it
+        const trip = await Trip.findById(tripId);
+        if (!trip) {
+            return res.status(404).json({ message: 'Trip not found' });
+        }
+        if (trip.ownerId.toString() !== req.user.id) {
+            return res.status(403).json({ message: 'Not authorized to modify this trip' });
+        }
+
+        // Verify stop exists
+        const stop = await TripStop.findById(stopId);
+        if (!stop || stop.tripId.toString() !== tripId) {
+            return res.status(404).json({ message: 'Stop not found' });
+        }
+
+        const placeData = {
+            ...req.body,
+            stopId: stopId
+        };
+
+        const place = new Place(placeData);
+        await place.save();
+
+        res.status(201).json({ message: 'Place added successfully', place });
+    } catch (error) {
+        res.status(500).json({ message: 'Server error', error: error.message });
+    }
+};
+
+// @desc    Update a place
+// @route   PUT /api/trips/:id/stops/:stopId/places/:placeId
+// @access  Private
+const updatePlace = async (req, res) => {
+    try {
+        const { id: tripId, stopId, placeId } = req.params;
+        
+        // Verify trip ownership
+        const trip = await Trip.findById(tripId);
+        if (!trip || trip.ownerId.toString() !== req.user.id) {
+            return res.status(403).json({ message: 'Not authorized to modify this trip' });
+        }
+
+        const place = await Place.findByIdAndUpdate(
+            placeId,
+            req.body,
+            { new: true, runValidators: true }
+        );
+
+        if (!place) {
+            return res.status(404).json({ message: 'Place not found' });
+        }
+
+        res.json({ message: 'Place updated successfully', place });
+    } catch (error) {
+        res.status(500).json({ message: 'Server error', error: error.message });
+    }
+};
+
+// @desc    Delete a place
+// @route   DELETE /api/trips/:id/stops/:stopId/places/:placeId
+// @access  Private
+const deletePlace = async (req, res) => {
+    try {
+        const { id: tripId, placeId } = req.params;
+        
+        // Verify trip ownership
+        const trip = await Trip.findById(tripId);
+        if (!trip || trip.ownerId.toString() !== req.user.id) {
+            return res.status(403).json({ message: 'Not authorized to modify this trip' });
+        }
+
+        // Delete all activities for this place first
+        await Activity.deleteMany({ placeId: placeId });
+
+        // Delete the place
+        const place = await Place.findByIdAndDelete(placeId);
+        if (!place) {
+            return res.status(404).json({ message: 'Place not found' });
+        }
+
+        res.json({ message: 'Place deleted successfully' });
+    } catch (error) {
+        res.status(500).json({ message: 'Server error', error: error.message });
+    }
+};
+
+// @desc    Add an activity to a place
+// @route   POST /api/trips/:id/stops/:stopId/places/:placeId/activities
+// @access  Private
+const addActivity = async (req, res) => {
+    try {
+        const { id: tripId, placeId } = req.params;
+        
+        // Verify trip ownership
+        const trip = await Trip.findById(tripId);
+        if (!trip || trip.ownerId.toString() !== req.user.id) {
+            return res.status(403).json({ message: 'Not authorized to modify this trip' });
+        }
+
+        // Verify place exists
+        const place = await Place.findById(placeId);
+        if (!place) {
+            return res.status(404).json({ message: 'Place not found' });
+        }
+
+        const activityData = {
+            ...req.body,
+            placeId: placeId
+        };
+
+        const activity = new Activity(activityData);
+        await activity.save();
+
+        res.status(201).json({ message: 'Activity added successfully', activity });
+    } catch (error) {
+        res.status(500).json({ message: 'Server error', error: error.message });
+    }
+};
+
+// @desc    Update an activity
+// @route   PUT /api/trips/:id/stops/:stopId/places/:placeId/activities/:activityId
+// @access  Private
+const updateActivity = async (req, res) => {
+    try {
+        const { id: tripId, activityId } = req.params;
+        
+        // Verify trip ownership
+        const trip = await Trip.findById(tripId);
+        if (!trip || trip.ownerId.toString() !== req.user.id) {
+            return res.status(403).json({ message: 'Not authorized to modify this trip' });
+        }
+
+        const activity = await Activity.findByIdAndUpdate(
+            activityId,
+            req.body,
+            { new: true, runValidators: true }
+        );
+
+        if (!activity) {
+            return res.status(404).json({ message: 'Activity not found' });
+        }
+
+        res.json({ message: 'Activity updated successfully', activity });
+    } catch (error) {
+        res.status(500).json({ message: 'Server error', error: error.message });
+    }
+};
+
+// @desc    Delete an activity
+// @route   DELETE /api/trips/:id/stops/:stopId/places/:placeId/activities/:activityId
+// @access  Private
+const deleteActivity = async (req, res) => {
+    try {
+        const { id: tripId, activityId } = req.params;
+        
+        // Verify trip ownership
+        const trip = await Trip.findById(tripId);
+        if (!trip || trip.ownerId.toString() !== req.user.id) {
+            return res.status(403).json({ message: 'Not authorized to modify this trip' });
+        }
+
+        const activity = await Activity.findByIdAndDelete(activityId);
+        if (!activity) {
+            return res.status(404).json({ message: 'Activity not found' });
+        }
+
+        res.json({ message: 'Activity deleted successfully' });
+    } catch (error) {
+        res.status(500).json({ message: 'Server error', error: error.message });
+    }
+};
+
 export {
     getTrips,
     getPublicTrips,
@@ -314,5 +540,11 @@ export {
     getTripStops,
     addStop,
     updateStop,
-    deleteStop
+    deleteStop,
+    addPlace,
+    updatePlace,
+    deletePlace,
+    addActivity,
+    updateActivity,
+    deleteActivity
 };
