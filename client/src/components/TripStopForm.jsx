@@ -5,33 +5,48 @@ import { Label } from './ui/label';
 import { Textarea } from './ui/textarea';
 import { Alert, AlertDescription } from './ui/alert';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
+import DatePicker from './ui/date-picker';
 import { useAddTripStop } from '../hooks/use-trip';
 import { MapPin, Calendar, Clock } from 'lucide-react';
 
-const TripStopForm = ({ tripId, onSuccess, onCancel }) => {
+const TripStopForm = ({ tripId, trip, onSuccess, onCancel }) => {
   const [formData, setFormData] = useState({
-    name: '',
-    description: '',
-    location: '',
-    arrivalDate: '',
-    departureDate: '',
-    order: 1
+    stopName: '',
+    notes: '', 
+    startDate: '', 
+    endDate: '', 
+    location: {
+      lat: '',
+      lng: ''
+    }
   });
 
   const { addStop, loading, error } = useAddTripStop();
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }));
+    
+    // Handle nested location object
+    if (name === 'lat' || name === 'lng') {
+      setFormData(prev => ({
+        ...prev,
+        location: {
+          ...prev.location,
+          [name]: value
+        }
+      }));
+    } else {
+      setFormData(prev => ({
+        ...prev,
+        [name]: value
+      }));
+    }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     
-    if (!formData.name.trim() || !formData.location.trim()) {
+    if (!formData.stopName.trim()) {
       return;
     }
 
@@ -54,92 +69,99 @@ const TripStopForm = ({ tripId, onSuccess, onCancel }) => {
           </Alert>
         )}
 
-        {/* Stop Name and Location - Horizontal */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label htmlFor="name">Stop Name *</Label>
-            <Input
-              id="name"
-              name="name"
-              value={formData.name}
-              onChange={handleChange}
-              placeholder="e.g., Paris, France"
-              required
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="location">Location Details *</Label>
-            <Input
-              id="location"
-              name="location"
-              value={formData.location}
-              onChange={handleChange}
-              placeholder="e.g., City center, near Eiffel Tower"
-              required
-            />
-          </div>
-        </div>
-
-        {/* Dates and Order - Horizontal */}
+        {/* Stop Name and Coordinates - Horizontal */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="space-y-2">
-            <Label htmlFor="arrivalDate">Arrival Date</Label>
+            <Label htmlFor="stopName">Stop Name *</Label>
             <Input
-              id="arrivalDate"
-              name="arrivalDate"
-              type="date"
-              value={formData.arrivalDate}
+              id="stopName"
+              name="stopName"
+              value={formData.stopName}
               onChange={handleChange}
+              placeholder="e.g., Paris, France"
+              maxLength={100}
+              required
             />
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="departureDate">Departure Date</Label>
+            <Label htmlFor="lat">Latitude</Label>
             <Input
-              id="departureDate"
-              name="departureDate"
-              type="date"
-              value={formData.departureDate}
-              onChange={handleChange}
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="order">Stop Order</Label>
-            <Input
-              id="order"
-              name="order"
+              id="lat"
+              name="lat"
               type="number"
-              min="1"
-              value={formData.order}
+              step="any"
+              min="-90"
+              max="90"
+              value={formData.location.lat}
               onChange={handleChange}
-              placeholder="1"
+              placeholder="e.g., 48.8566"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="lng">Longitude</Label>
+            <Input
+              id="lng"
+              name="lng"
+              type="number"
+              step="any"
+              min="-180"
+              max="180"
+              value={formData.location.lng}
+              onChange={handleChange}
+              placeholder="e.g., 2.3522"
             />
           </div>
         </div>
 
-        {/* Description - Full Width */}
+        {/* Start and End Dates - Horizontal */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <DatePicker
+            id="startDate"
+            name="startDate"
+            label="Start Date"
+            type="date"
+            value={formData.startDate}
+            onChange={handleChange}
+            required
+            tripStartDate={trip?.startDate}
+            tripEndDate={trip?.endDate}
+          />
+
+          <DatePicker
+            id="endDate"
+            name="endDate"
+            label="End Date"
+            type="date"
+            value={formData.endDate}
+            onChange={handleChange}
+            required
+            tripStartDate={trip?.startDate}
+            tripEndDate={trip?.endDate}
+            minDate={formData.startDate} // End date should be after start date
+          />
+        </div>
+
+        {/* Notes */}
         <div className="space-y-2">
-          <Label htmlFor="description">Description</Label>
+          <Label htmlFor="notes">Notes</Label>
           <Textarea
-            id="description"
-            name="description"
-            value={formData.description}
+            id="notes"
+            name="notes"
+            value={formData.notes}
             onChange={handleChange}
             placeholder="What do you plan to do here?"
-            rows={2}
+            maxLength={500}
+            rows={3}
           />
-          <p className="text-sm text-muted-foreground">
-            The order in which you'll visit this stop during your trip
-          </p>
         </div>
 
         {/* Action Buttons */}
         <div className="flex gap-4 pt-4">
           <Button
             type="submit"
-            disabled={loading || !formData.name.trim() || !formData.location.trim()}
+            disabled={loading || !formData.stopName.trim()}
             className="flex-1"
           >
             {loading ? 'Adding Stop...' : 'Add Stop'}

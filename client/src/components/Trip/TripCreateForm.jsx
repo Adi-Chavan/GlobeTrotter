@@ -11,12 +11,16 @@ import { CalendarIcon, DollarSign, MapPin, Users } from 'lucide-react';
 const TripCreateForm = () => {
   const navigate = useNavigate();
   const [form, setForm] = useState({
-    name: '',
+    title: '', // Changed from 'name' to match new model
     description: '',
     startDate: '',
     endDate: '',
-    budget: '',
+    budgetRupees: '', // Changed from 'budget' to use integer rupees
+    currency: 'INR', // Added currency field
     isPublic: false,
+    status: 'planned', // Added status field
+    tags: [], // Added tags field
+    coverPhoto: '' // Added cover photo field
   });
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -43,7 +47,8 @@ const TripCreateForm = () => {
 
       const tripData = {
         ...form,
-        budget: form.budget ? parseFloat(form.budget) : null,
+        budgetRupees: form.budgetRupees ? parseInt(form.budgetRupees) : null, // Parse as integer
+        tags: form.tags.filter(tag => tag.trim()) // Filter empty tags
       };
 
       const newTrip = await createTrip(tripData);
@@ -70,14 +75,15 @@ const TripCreateForm = () => {
               </div>
             )}
 
-            {/* Trip Name */}
+            {/* Trip Title */}
             <div className="space-y-2">
-              <Label htmlFor="name">Trip Name</Label>
+              <Label htmlFor="title">Trip Title</Label>
               <Input
-                id="name"
-                value={form.name}
+                id="title"
+                value={form.title}
                 onChange={onChange}
                 required
+                maxLength={100}
                 placeholder="e.g., European Summer Adventure"
               />
             </div>
@@ -89,7 +95,9 @@ const TripCreateForm = () => {
                 id="description"
                 value={form.description}
                 onChange={onChange}
+                maxLength={1000}
                 placeholder="e.g., Exploring historic cities across Europe"
+                rows={3}
               />
             </div>
 
@@ -117,17 +125,48 @@ const TripCreateForm = () => {
               </div>
             </div>
 
-            {/* Budget */}
+            {/* Budget and Currency */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="space-y-2 md:col-span-2">
+                <Label htmlFor="budgetRupees">Budget (Optional)</Label>
+                <Input
+                  id="budgetRupees"
+                  type="number"
+                  step="1"
+                  min="0"
+                  value={form.budgetRupees}
+                  onChange={onChange}
+                  placeholder="e.g., 50000"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="currency">Currency</Label>
+                <select
+                  id="currency"
+                  value={form.currency}
+                  onChange={onChange}
+                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <option value="INR">₹ INR</option>
+                  <option value="USD">$ USD</option>
+                  <option value="EUR">€ EUR</option>
+                  <option value="GBP">£ GBP</option>
+                  <option value="JPY">¥ JPY</option>
+                  <option value="CAD">C$ CAD</option>
+                  <option value="AUD">A$ AUD</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Cover Photo */}
             <div className="space-y-2">
-              <Label htmlFor="budget">Budget (Optional)</Label>
+              <Label htmlFor="coverPhoto">Cover Photo URL (Optional)</Label>
               <Input
-                id="budget"
-                type="number"
-                step="0.01"
-                min="0"
-                value={form.budget}
+                id="coverPhoto"
+                type="url"
+                value={form.coverPhoto}
                 onChange={onChange}
-                placeholder="e.g., 5000"
+                placeholder="https://example.com/photo.jpg"
               />
             </div>
 

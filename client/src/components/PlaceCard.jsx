@@ -5,27 +5,41 @@ import { Badge } from './ui/badge';
 import { Separator } from './ui/separator';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from './ui/dialog';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from './ui/alert-dialog';
-import { 
-  Building2, 
-  MapPin, 
-  Star, 
-  Clock, 
-  Edit, 
-  Trash2, 
+import {
+  Building2,
+  MapPin,
+  Edit,
+  Trash2,
   Plus,
   Activity,
   DollarSign,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Calendar
 } from 'lucide-react';
+import { format, isValid, parseISO } from 'date-fns';
 import { useDeletePlace } from '../hooks/use-trip';
 import ActivityCard from './ActivityCard';
 import ActivityForm from './ActivityForm';
 
-const PlaceCard = ({ place, tripId, stopId, onUpdate }) => {
+const PlaceCard = ({ place, tripId, stopId, stop, trip, onUpdate }) => {
   const [expanded, setExpanded] = useState(false);
   const [showAddActivity, setShowAddActivity] = useState(false);
   const { deletePlace, loading: deleteLoading } = useDeletePlace();
+
+  // Helper function to safely format dates
+  const formatDate = (dateString) => {
+    if (!dateString) return '';
+    
+    try {
+      const date = typeof dateString === 'string' ? parseISO(dateString) : new Date(dateString);
+      if (!isValid(date)) return '';
+      return format(date, 'MMM dd, yyyy HH:mm');
+    } catch (error) {
+      console.error('Date formatting error:', error);
+      return '';
+    }
+  };
 
   const handleDelete = async () => {
     try {
@@ -37,185 +51,150 @@ const PlaceCard = ({ place, tripId, stopId, onUpdate }) => {
   };
 
   const totalActivities = place.activities?.length || 0;
-  const totalCost = place.activities?.reduce((total, activity) => total + (activity.cost || 0), 0) || 0;
-
-  const getCategoryColor = (category) => {
-    const colors = {
-      'Restaurant': 'bg-orange-100 text-orange-800 border-orange-300',
-      'Hotel': 'bg-blue-100 text-blue-800 border-blue-300',
-      'Attraction': 'bg-purple-100 text-purple-800 border-purple-300',
-      'Museum': 'bg-indigo-100 text-indigo-800 border-indigo-300',
-      'Park': 'bg-green-100 text-green-800 border-green-300',
-      'Shopping': 'bg-pink-100 text-pink-800 border-pink-300',
-      'Entertainment': 'bg-red-100 text-red-800 border-red-300',
-      'Transportation': 'bg-gray-100 text-gray-800 border-gray-300',
-      'Other': 'bg-yellow-100 text-yellow-800 border-yellow-300'
-    };
-    return colors[category] || 'bg-gray-100 text-gray-800 border-gray-300';
-  };
-
-  const renderStars = (rating) => {
-    if (!rating) return null;
-    
-    const stars = [];
-    const fullStars = Math.floor(rating);
-    const hasHalfStar = rating % 1 !== 0;
-    
-    for (let i = 0; i < fullStars; i++) {
-      stars.push(<Star key={i} className="w-4 h-4 fill-yellow-400 text-yellow-400" />);
-    }
-    
-    if (hasHalfStar) {
-      stars.push(<Star key="half" className="w-4 h-4 fill-yellow-200 text-yellow-400" />);
-    }
-    
-    const remainingStars = 5 - Math.ceil(rating);
-    for (let i = 0; i < remainingStars; i++) {
-      stars.push(<Star key={`empty-${i}`} className="w-4 h-4 text-gray-300" />);
-    }
-    
-    return (
-      <div className="flex items-center gap-1">
-        {stars}
-        <span className="ml-1 text-sm font-bold text-gray-600">({rating})</span>
-      </div>
-    );
-  };
+  const totalCost = place.activities?.reduce((total, activity) => {
+    const cost = activity.estimatedCostRupees || activity.cost || 0;
+    return total + cost;
+  }, 0) || 0;
 
   return (
-    <Card className="border-3 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] bg-gradient-to-r from-blue-50 to-purple-50">
+    <Card className="bg-gradient-to-r from-blue-50 to-purple-50">
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between">
           <div className="flex-1">
-            <CardTitle className="text-lg font-black text-gray-900 mb-2 flex items-center gap-2">
+            <CardTitle className="text-lg mb-2 flex items-center gap-2">
               <Building2 className="w-5 h-5 text-purple-600" />
-              {place.name}
+              {place.placeName || place.name}
             </CardTitle>
-            
+
             {place.address && (
               <div className="flex items-center gap-2 mb-2">
                 <MapPin className="w-4 h-4 text-blue-600" />
                 <span className="text-sm font-bold text-gray-600">{place.address}</span>
               </div>
             )}
-            
-            {place.description && (
-              <p className="text-gray-600 text-sm mb-3">{place.description}</p>
+
+            {(place.notes || place.description) && (
+              <p className="text-gray-600 text-sm mb-3">{place.notes || place.description}</p>
             )}
-            
+
+            <div className="flex flex-wrap gap-4 mb-3">
+                {place.startTime && formatDate(place.startTime) && (
+                  <div className="flex items-center gap-2">
+                    <Calendar className="w-4 h-4 text-green-600" />
+                    <span className="font-bold text-sm">
+                      Arrive: {formatDate(place.startTime)}
+                    </span>
+                  </div>
+                )}
+                {place.endTime && formatDate(place.endTime) && (
+                  <div className="flex items-center gap-2">
+                    <Calendar className="w-4 h-4 text-red-600" />
+                    <span className="font-bold text-sm">
+                      Depart: {formatDate(place.endTime)}
+                    </span>
+                  </div>
+                )}
+              </div>
+
             <div className="flex flex-wrap gap-2 mb-3">
-              {place.category && (
-                <Badge className={`border-2 font-black text-xs ${getCategoryColor(place.category)}`}>
-                  {place.category}
-                </Badge>
-              )}
-              
-              {place.visitTime && (
-                <Badge className="bg-green-100 text-green-800 border-2 border-green-300 font-black text-xs">
-                  <Clock className="w-3 h-3 mr-1" />
-                  {place.visitTime}
-                </Badge>
-              )}
-              
-              <Badge className="bg-blue-100 text-blue-800 border-2 border-blue-300 font-black text-xs">
+              <Badge>
                 <Activity className="w-3 h-3 mr-1" />
                 {totalActivities} {totalActivities === 1 ? 'activity' : 'activities'}
               </Badge>
-              
+
               {totalCost > 0 && (
                 <Badge className="bg-yellow-100 text-yellow-800 border-2 border-yellow-300 font-black text-xs">
                   <DollarSign className="w-3 h-3 mr-1" />
-                  ${totalCost.toFixed(2)}
+                  ₹{totalCost.toFixed(2)}
                 </Badge>
               )}
             </div>
-            
-            {place.rating && renderStars(place.rating)}
           </div>
-          
+
           {/* Action Buttons */}
-          <div className="flex gap-1 ml-4">
+          <div className="flex gap-2">
             <Button
-              variant="outline"
+              variant="noShadow"
+              className="border-2 bg-red-50"
               size="sm"
-              className="border-2 border-black bg-white hover:bg-gray-100 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] p-2"
             >
-              <Edit className="w-3 h-3" />
+              <Edit className="w-4 h-4" />
             </Button>
-            
+
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button
-                  variant="outline"
+                  variant="noShadow"
                   size="sm"
-                  className="border-2 border-red-500 bg-red-50 hover:bg-red-100 text-red-600 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] p-2"
+                  className="border-2 bg-red-50 hover:bg-red-100 text-red-600"
                   disabled={deleteLoading}
                 >
                   <Trash2 className="w-3 h-3" />
                 </Button>
               </AlertDialogTrigger>
-              <AlertDialogContent className="border-4 border-black shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] bg-white">
+              <AlertDialogContent>
                 <AlertDialogHeader>
                   <AlertDialogTitle className="font-black text-xl">Delete Place</AlertDialogTitle>
                   <AlertDialogDescription className="font-bold">
-                    Are you sure you want to delete "{place.name}"? This will also remove all activities at this place.
+                    Are you sure you want to delete "{place.placeName || place.name}"? This will also remove all activities at this place.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                  <AlertDialogCancel className="border-2 border-black bg-white hover:bg-gray-100 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] font-black">
+                  <AlertDialogCancel>
                     Cancel
                   </AlertDialogCancel>
-                  <AlertDialogAction 
+                  <AlertDialogAction
                     onClick={handleDelete}
-                    className="bg-red-500 hover:bg-red-600 text-white border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] font-black"
+                    className="bg-red-500 hover:bg-red-600 text-white"
                   >
                     Delete Place
                   </AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
             </AlertDialog>
-            
+
             <Button
-              variant="outline"
+              variant="reverse"
               size="sm"
               onClick={() => setExpanded(!expanded)}
-              className="border-2 border-black bg-white hover:bg-gray-100 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] p-2"
+              className="bg-white hover:bg-gray-100"
             >
               {expanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
             </Button>
           </div>
         </div>
       </CardHeader>
-      
+
       {/* Expandable Activities Section */}
       {expanded && (
         <CardContent className="pt-0">
-          <Separator className="mb-3 border-black border-2" />
-          
+          <Separator className="mb-3 border-black border-1" />
+
           <div className="flex items-center justify-between mb-3">
             <h4 className="text-md font-black flex items-center gap-2">
               <Activity className="w-4 h-4 text-green-600" />
               Activities
             </h4>
-            
+
             <Dialog open={showAddActivity} onOpenChange={setShowAddActivity}>
               <DialogTrigger asChild>
-                <Button 
+                <Button
                   size="sm"
-                  className="bg-gradient-to-r from-green-400 to-blue-500 hover:from-green-500 hover:to-blue-600 text-white font-black border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] transition-all text-xs px-2 py-1"
                 >
-                  <Plus className="w-3 h-3 mr-1" />
                   Add Activity
                 </Button>
               </DialogTrigger>
               <DialogContent className="border-4 border-black shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] bg-white max-w-xl">
                 <DialogHeader>
-                  <DialogTitle className="text-lg font-black">Add Activity to {place.name}</DialogTitle>
+                  <DialogTitle className="text-lg font-black">Add Activity to {place.placeName || place.name}</DialogTitle>
                 </DialogHeader>
-                <ActivityForm 
+                <ActivityForm
                   tripId={tripId}
                   stopId={stopId}
                   placeId={place._id}
+                  place={place}
+                  stop={stop}
+                  trip={trip}
                   onSuccess={() => {
                     setShowAddActivity(false);
                     onUpdate();
@@ -225,13 +204,13 @@ const PlaceCard = ({ place, tripId, stopId, onUpdate }) => {
               </DialogContent>
             </Dialog>
           </div>
-          
+
           {/* Activities List */}
           {place.activities && place.activities.length > 0 ? (
             <div className="space-y-2">
               {place.activities.map((activity) => (
-                <ActivityCard 
-                  key={activity._id} 
+                <ActivityCard
+                  key={activity._id}
                   activity={activity}
                   tripId={tripId}
                   stopId={stopId}
@@ -244,10 +223,9 @@ const PlaceCard = ({ place, tripId, stopId, onUpdate }) => {
             <div className="text-center py-6 border-2 border-dashed border-gray-300 rounded bg-gray-50">
               <Activity className="w-8 h-8 text-gray-400 mx-auto mb-2" />
               <p className="text-gray-600 font-bold text-sm mb-2">No activities added yet</p>
-              <Button 
+              <Button
                 onClick={() => setShowAddActivity(true)}
                 size="sm"
-                className="bg-gradient-to-r from-green-400 to-blue-500 hover:from-green-500 hover:to-blue-600 text-white font-black border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] transition-all text-xs"
               >
                 <Plus className="w-3 h-3 mr-1" />
                 Add First Activity

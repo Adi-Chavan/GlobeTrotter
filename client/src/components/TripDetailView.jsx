@@ -30,8 +30,14 @@ const TripDetailView = () => {
   const { stops, loading: stopsLoading, refetch: refetchStops } = useTripStops(tripId);
   const [showAddStop, setShowAddStop] = useState(false);
 
-  // Helper function to safely format budget
-  const formatBudget = (budget) => {
+  // Helper function to safely format budget with new budgetRupees field
+  const formatBudget = (budget, budgetRupees) => {
+    // Handle new budgetRupees field first
+    if (budgetRupees !== undefined && budgetRupees !== null) {
+      return `₹${budgetRupees.toFixed(2)}`;
+    }
+    
+    // Fallback to old budget field for backward compatibility
     if (!budget || budget === null || budget === undefined) return 'Not set';
     
     // Handle MongoDB Decimal128 format
@@ -91,14 +97,16 @@ const TripDetailView = () => {
     );
   }
 
-  // Helper function to calculate total budget spent
+  // Helper function to calculate total budget spent with new cost structure
   const calculateTotalSpent = () => {
     let total = 0;
     stops?.forEach(stop => {
       stop.places?.forEach(place => {
         place.activities?.forEach(activity => {
-          if (activity.cost) {
-            total += parseFloat(activity.cost);
+          // Use new estimatedCostRupees field first, fallback to cost for backward compatibility
+          const cost = activity.estimatedCostRupees || activity.cost;
+          if (cost) {
+            total += parseFloat(cost);
           }
         });
       });
@@ -149,7 +157,7 @@ const TripDetailView = () => {
           <CardHeader>
             <div className="flex justify-between items-start">
               <div>
-                <CardTitle className="text-2xl mb-2">{trip.name}</CardTitle>
+                <CardTitle className="text-2xl mb-2">{trip.title || trip.name}</CardTitle>
                 {trip.description && (
                   <p className="text-muted-foreground">{trip.description}</p>
                 )}
@@ -203,11 +211,11 @@ const TripDetailView = () => {
                 <div>
                   <p className="text-sm text-muted-foreground">Budget</p>
                   <p className="font-medium">
-                    {formatBudget(trip.budget)}
+                    {formatBudget(trip.budget, trip.budgetRupees)}
                   </p>
-                  {trip.budget && formatBudget(trip.budget) !== 'Not set' && (
+                  {(trip.budget || trip.budgetRupees) && formatBudget(trip.budget, trip.budgetRupees) !== 'Not set' && (
                     <p className="text-sm text-muted-foreground">
-                      Spent: ${calculateTotalSpent().toFixed(2)}
+                      Spent: {trip.budgetRupees ? '₹' : '$'}{calculateTotalSpent().toFixed(2)}
                     </p>
                   )}
                 </div>
@@ -232,6 +240,7 @@ const TripDetailView = () => {
               </DialogHeader>
               <TripStopForm
                 tripId={tripId}
+                trip={trip}
                 onSuccess={handleStopAdded}
                 onCancel={() => setShowAddStop(false)}
               />
@@ -255,6 +264,7 @@ const TripDetailView = () => {
                 key={stop._id}
                 stop={stop}
                 tripId={tripId}
+                trip={trip}
                 index={index}
                 onUpdate={refetchStops}
               />

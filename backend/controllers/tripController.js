@@ -44,27 +44,146 @@ const getTrips = async (req, res) => {
 const getPublicTrips = async (req, res) => {
     try {
         const page = parseInt(req.query.page) || 1;
-        const limit = parseInt(req.query.limit) || 10;
+        const limit = parseInt(req.query.limit) || 20;
         const skip = (page - 1) * limit;
 
-        const trips = await Trip.find({ isPublic: true })
+        // Build filter object for public trips
+        const filter = { isPublic: true, archived: false };
+
+        // Title search (case-insensitive)
+        if (req.query.title) {
+            filter.title = { $regex: req.query.title, $options: 'i' };
+        }
+
+        // Date range filtering
+        if (req.query.startDate) {
+            filter.startDate = { $gte: new Date(req.query.startDate) };
+        }
+        if (req.query.endDate) {
+            filter.endDate = { $lte: new Date(req.query.endDate) };
+        }
+
+        // Budget range filtering
+        if (req.query.minBudget || req.query.maxBudget) {
+            filter.budgetRupees = {};
+            if (req.query.minBudget) {
+                filter.budgetRupees.$gte = parseInt(req.query.minBudget);
+            }
+            if (req.query.maxBudget) {
+                filter.budgetRupees.$lte = parseInt(req.query.maxBudget);
+            }
+        }
+
+        // Status filtering
+        if (req.query.status) {
+            filter.status = req.query.status;
+        }
+
+        // Tags filtering
+        if (req.query.tags) {
+            const tags = req.query.tags.split(',').map(tag => tag.trim());
+            filter.tags = { $in: tags };
+        }
+
+        // Base query with populated owner info
+        let query = Trip.find(filter)
             .populate('ownerId', 'name email phoneNumber city country')
             .sort({ createdAt: -1 })
             .skip(skip)
             .limit(limit);
 
-        const total = await Trip.countDocuments({ isPublic: true });
+        const trips = await query;
+        
+        // If owner name filtering is requested, filter the results
+        let filteredTrips = trips;
+        if (req.query.ownerName) {
+            const ownerNameLower = req.query.ownerName.toLowerCase();
+            filteredTrips = trips.filter(trip => {
+                if (!trip.ownerId) return false;
+                const fullName = trip.ownerId.name.toLowerCase();
+                return fullName.includes(ownerNameLower);
+            });
+        }
+
+        // Get total count for pagination (before owner name filtering)
+        const total = await Trip.countDocuments(filter);
+
+        // Transform trips to include owner info in a consistent format and fetch stops with places and activities
+        const transformedTrips = await Promise.all(filteredTrips.map(async (trip) => {
+            // Fetch stops for this trip
+            const stops = await TripStop.find({ tripId: trip._id })
+                .select('stopName startDate endDate order')
+                .sort({ order: 1, startDate: 1 });
+
+            // Fetch places and activities for each stop
+            const stopsWithDetails = await Promise.all(stops.map(async (stop) => {
+                // Get places for this stop
+                const places = await Place.find({ tripStopId: stop._id })
+                    .select('placeName address location startTime endTime')
+                    .sort({ startTime: 1 });
+
+                // Get activities for each place
+                const placesWithActivities = await Promise.all(places.map(async (place) => {
+                    const activities = await Activity.find({ placeId: place._id })
+                        .select('title description startTime endTime durationMinutes estimatedCostRupees status')
+                        .sort({ startTime: 1 });
+
+                    return {
+                        _id: place._id,
+                        name: place.placeName,
+                        address: place.address,
+                        location: place.location,
+                        startTime: place.startTime,
+                        endTime: place.endTime,
+                        activities: activities.map(activity => ({
+                            _id: activity._id,
+                            title: activity.title,
+                            description: activity.description,
+                            startTime: activity.startTime,
+                            endTime: activity.endTime,
+                            durationMinutes: activity.durationMinutes,
+                            estimatedCost: activity.estimatedCostRupees,
+                            status: activity.status
+                        }))
+                    };
+                }));
+
+                return {
+                    _id: stop._id,
+                    name: stop.stopName,
+                    startDate: stop.startDate,
+                    endDate: stop.endDate,
+                    order: stop.order,
+                    places: placesWithActivities
+                };
+            }));
+
+            const nameParts = trip.ownerId?.name?.split(' ') || ['Unknown', 'User'];
+            return {
+                ...trip.toObject(),
+                owner: {
+                    _id: trip.ownerId?._id,
+                    firstName: nameParts[0] || '',
+                    lastName: nameParts.slice(1).join(' ') || '',
+                    email: trip.ownerId?.email || '',
+                    city: trip.ownerId?.city || '',
+                    country: trip.ownerId?.country || ''
+                },
+                stops: stopsWithDetails
+            };
+        }));
 
         res.json({
-            trips,
+            trips: transformedTrips,
             pagination: {
                 page,
                 limit,
-                total,
-                pages: Math.ceil(total / limit)
+                total: req.query.ownerName ? filteredTrips.length : total,
+                pages: Math.ceil((req.query.ownerName ? filteredTrips.length : total) / limit)
             }
         });
     } catch (error) {
+        console.error('Error in getPublicTrips:', error);
         res.status(500).json({ message: 'Server error', error: error.message });
     }
 };
@@ -74,42 +193,95 @@ const getPublicTrips = async (req, res) => {
 // @access  Private
 const getMyTrips = async (req, res) => {
     try {
-        const trips = await Trip.find({ ownerId: req.user.id })
+        const trips = await Trip.find({ ownerId: req.user.id, archived: false })
             .sort({ createdAt: -1 });
 
-        // Calculate spent amount for each trip
-        const tripsWithSpent = await Promise.all(
-            trips.map(async (trip) => {
-                // Get all stops for this trip
-                const stops = await TripStop.find({ tripId: trip._id });
-                
-                // Get all places for these stops
-                const stopIds = stops.map(stop => stop._id);
-                const places = await Place.find({ 
-                    $or: [
-                        { stopId: { $in: stopIds } },
-                        { tripStopId: { $in: stopIds } }
-                    ]
-                });
-                
-                // Get all activities for these places
-                const placeIds = places.map(place => place._id);
-                const activities = await Activity.find({ placeId: { $in: placeIds } });
-                
-                // Calculate total spent
-                const totalSpent = activities.reduce((sum, activity) => {
-                    const cost = parseFloat(activity.cost) || 0;
-                    return sum + cost;
-                }, 0);
-                
-                return {
-                    ...trip.toObject(),
-                    totalSpent: totalSpent
-                };
-            })
-        );
+        // Transform trips to include detailed stops, places, and activities data like public trips
+        const transformedTrips = await Promise.all(trips.map(async (trip) => {
+            // Fetch stops for this trip
+            const stops = await TripStop.find({ tripId: trip._id })
+                .select('stopName startDate endDate order')
+                .sort({ order: 1, startDate: 1 });
 
-        res.json({ trips: tripsWithSpent });
+            // Fetch places and activities for each stop
+            const stopsWithDetails = await Promise.all(stops.map(async (stop) => {
+                // Get places for this stop
+                const places = await Place.find({ tripStopId: stop._id })
+                    .select('placeName address location startTime endTime')
+                    .sort({ startTime: 1 });
+
+                // Get activities for each place
+                const placesWithActivities = await Promise.all(places.map(async (place) => {
+                    const activities = await Activity.find({ placeId: place._id })
+                        .select('title description startTime endTime durationMinutes estimatedCostRupees status')
+                        .sort({ startTime: 1 });
+
+                    return {
+                        _id: place._id,
+                        name: place.placeName,
+                        address: place.address,
+                        location: place.location,
+                        startTime: place.startTime,
+                        endTime: place.endTime,
+                        activities: activities.map(activity => ({
+                            _id: activity._id,
+                            title: activity.title,
+                            description: activity.description,
+                            startTime: activity.startTime,
+                            endTime: activity.endTime,
+                            durationMinutes: activity.durationMinutes,
+                            estimatedCost: activity.estimatedCostRupees,
+                            status: activity.status
+                        }))
+                    };
+                }));
+
+                return {
+                    _id: stop._id,
+                    name: stop.stopName,
+                    startDate: stop.startDate,
+                    endDate: stop.endDate,
+                    order: stop.order,
+                    places: placesWithActivities
+                };
+            }));
+
+            // Calculate total estimated cost from all activities
+            const totalEstimatedCost = stopsWithDetails.reduce((tripTotal, stop) => {
+                return tripTotal + stop.places.reduce((stopTotal, place) => {
+                    return stopTotal + place.activities.reduce((placeTotal, activity) => {
+                        return placeTotal + (activity.estimatedCost || 0);
+                    }, 0);
+                }, 0);
+            }, 0);
+
+            // Update trip's totalEstimatedCostRupees if different
+            if (trip.totalEstimatedCostRupees !== totalEstimatedCost) {
+                await Trip.findByIdAndUpdate(trip._id, { 
+                    totalEstimatedCostRupees: totalEstimatedCost 
+                });
+            }
+
+            return {
+                _id: trip._id,
+                title: trip.title,
+                description: trip.description,
+                startDate: trip.startDate,
+                endDate: trip.endDate,
+                budgetRupees: trip.budgetRupees,
+                budget: trip.budget, // Keep for backward compatibility
+                isPublic: trip.isPublic,
+                status: trip.status,
+                tags: trip.tags,
+                totalEstimatedCost: totalEstimatedCost,
+                totalSpent: totalEstimatedCost, // Keep for backward compatibility
+                createdAt: trip.createdAt,
+                updatedAt: trip.updatedAt,
+                stops: stopsWithDetails
+            };
+        }));
+
+        res.json({ trips: transformedTrips });
     } catch (error) {
         res.status(500).json({ message: 'Server error', error: error.message });
     }
@@ -232,18 +404,24 @@ const getTripStops = async (req, res) => {
         // Get places and activities for each stop
         const stopsWithPlaces = await Promise.all(
             stops.map(async (stop) => {
-                // Find places using both old and new field names
-                const places = await Place.find({ 
-                    $or: [
-                        { stopId: stop._id },
-                        { tripStopId: stop._id }
-                    ]
-                });
+                // Find places that belong to this specific stop
+                // Use tripStopId primarily, fallback to stopId for legacy data
+                const places = await Place.find({
+                    tripStopId: stop._id
+                }).select('placeName address location startTime endTime notes')
+                .sort({ startTime: 1 });
+                
+                // Remove any potential duplicates by _id
+                const uniquePlaces = places.filter((place, index, self) => 
+                    index === self.findIndex(p => p._id.toString() === place._id.toString())
+                );
                 
                 // Get activities for each place
                 const placesWithActivities = await Promise.all(
-                    places.map(async (place) => {
-                        const activities = await Activity.find({ placeId: place._id });
+                    uniquePlaces.map(async (place) => {
+                        const activities = await Activity.find({ placeId: place._id })
+                            .select('title description startTime endTime durationMinutes estimatedCostRupees status')
+                            .sort({ startTime: 1 });
                         return { ...place.toObject(), activities };
                     })
                 );
@@ -254,6 +432,7 @@ const getTripStops = async (req, res) => {
 
         res.json({ stops: stopsWithPlaces });
     } catch (error) {
+        console.error('getTripStops error:', error);
         res.status(500).json({ message: 'Server error', error: error.message });
     }
 };
@@ -284,6 +463,7 @@ const addStop = async (req, res) => {
 
         res.status(201).json({ message: 'Stop added successfully', stop });
     } catch (error) {
+        console.error('Add stop error:', error);
         res.status(500).json({ message: 'Server error', error: error.message });
     }
 };
@@ -374,7 +554,8 @@ const addPlace = async (req, res) => {
 
         const placeData = {
             ...req.body,
-            stopId: stopId
+            tripStopId: stopId, // Use tripStopId for new model
+            stopId: stopId      // Keep stopId for backward compatibility
         };
 
         const place = new Place(placeData);
@@ -382,6 +563,7 @@ const addPlace = async (req, res) => {
 
         res.status(201).json({ message: 'Place added successfully', place });
     } catch (error) {
+        console.error('addPlace error:', error);
         res.status(500).json({ message: 'Server error', error: error.message });
     }
 };

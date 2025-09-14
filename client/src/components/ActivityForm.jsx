@@ -5,18 +5,49 @@ import { Label } from './ui/label';
 import { Textarea } from './ui/textarea';
 import { Alert, AlertDescription } from './ui/alert';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
+import DatePicker from './ui/date-picker';
 import { useAddActivity } from '../hooks/use-trip';
 import { Activity, DollarSign, Clock, Calendar } from 'lucide-react';
 
-const ActivityForm = ({ tripId, stopId, placeId, onSuccess, onCancel }) => {
+const ActivityForm = ({ tripId, stopId, placeId, place, stop, trip, onSuccess, onCancel }) => {
   const [formData, setFormData] = useState({
-    name: '',
+    title: '', 
     description: '',
-    cost: '',
-    duration: '',
-    scheduledTime: '',
-    category: ''
+    startTime: '', 
+    endTime: '', 
+    estimatedCostRupees: '', 
+    currency: 'INR',
+    status: 'planned',
+    category: '',
+    duration: '' // Will be computed automatically
   });
+
+  // Helper function to safely format dates for input
+  const formatDateForInput = (dateInput) => {
+    if (!dateInput) return undefined;
+    try {
+      let date;
+      if (typeof dateInput === 'string') {
+        date = new Date(dateInput);
+      } else if (dateInput instanceof Date) {
+        date = dateInput;
+      } else {
+        return undefined;
+      }
+      
+      if (isNaN(date.getTime())) return undefined;
+      
+      // Return ISO string which can be parsed by DatePicker
+      return date.toISOString();
+    } catch (error) {
+      console.warn('Error formatting date:', error, dateInput);
+      return undefined;
+    }
+  };
+
+  // Get properly formatted place dates
+  const placeStartTime = formatDateForInput(place?.startTime);
+  const placeEndTime = formatDateForInput(place?.endTime);
 
   const { addActivity, loading, error } = useAddActivity();
 
@@ -31,14 +62,14 @@ const ActivityForm = ({ tripId, stopId, placeId, onSuccess, onCancel }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     
-    if (!formData.name.trim()) {
+    if (!formData.title.trim() || !formData.startTime || !formData.endTime) {
       return;
     }
 
     try {
       const activityData = {
         ...formData,
-        cost: formData.cost ? parseFloat(formData.cost) : 0
+        estimatedCostRupees: formData.estimatedCostRupees ? parseInt(formData.estimatedCostRupees) : 0
       };
       
       await addActivity(tripId, stopId, placeId, activityData);
@@ -72,16 +103,17 @@ const ActivityForm = ({ tripId, stopId, placeId, onSuccess, onCancel }) => {
           </Alert>
         )}
 
-        {/* Activity Name and Category - Horizontal */}
+        {/* Activity Title and Category - Horizontal */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label htmlFor="name">Activity Name *</Label>
+            <Label htmlFor="title">Activity Title *</Label>
             <Input
-              id="name"
-              name="name"
-              value={formData.name}
+              id="title"
+              name="title"
+              value={formData.title}
               onChange={handleChange}
               placeholder="e.g., Visit gift shop, Take photos"
+              maxLength={150}
               required
             />
           </div>
@@ -103,42 +135,85 @@ const ActivityForm = ({ tripId, stopId, placeId, onSuccess, onCancel }) => {
           </div>
         </div>
 
-        {/* Cost, Duration, and Scheduled Time - Horizontal */}
+        {/* Start and End Times - Horizontal */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-2">
+            <Label htmlFor="startTime">Start Time *</Label>
+            <DatePicker
+              id="startTime"
+              name="startTime"
+              value={formData.startTime}
+              onChange={(e) => handleChange(e)}
+              type="datetime-local"
+              required={true}
+              minDate={placeStartTime}
+              maxDate={placeEndTime}
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="endTime">End Time *</Label>
+            <DatePicker
+              id="endTime"
+              name="endTime"
+              value={formData.endTime}
+              onChange={(e) => handleChange(e)}
+              type="datetime-local"
+              required={true}
+              minDate={formData.startTime || placeStartTime}
+              maxDate={placeEndTime}
+            />
+          </div>
+        </div>
+
+        {/* Cost, Currency, and Status - Horizontal */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="space-y-2">
-            <Label htmlFor="cost">Cost</Label>
+            <Label htmlFor="estimatedCostRupees">Estimated Cost</Label>
             <Input
-              id="cost"
-              name="cost"
+              id="estimatedCostRupees"
+              name="estimatedCostRupees"
               type="number"
               min="0"
-              step="0.01"
-              value={formData.cost}
+              step="1"
+              value={formData.estimatedCostRupees}
               onChange={handleChange}
-              placeholder="0.00"
+              placeholder="0"
             />
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="duration">Duration</Label>
-            <Input
-              id="duration"
-              name="duration"
-              value={formData.duration}
+            <Label htmlFor="currency">Currency</Label>
+            <select
+              id="currency"
+              name="currency"
+              value={formData.currency}
               onChange={handleChange}
-              placeholder="e.g., 2 hours, 30 min"
-            />
+              className="w-full border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 rounded-md"
+            >
+              <option value="INR">₹ INR</option>
+              <option value="USD">$ USD</option>
+              <option value="EUR">€ EUR</option>
+              <option value="GBP">£ GBP</option>
+              <option value="JPY">¥ JPY</option>
+              <option value="CAD">C$ CAD</option>
+              <option value="AUD">A$ AUD</option>
+            </select>
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="scheduledTime">Scheduled Time</Label>
-            <Input
-              id="scheduledTime"
-              name="scheduledTime"
-              type="datetime-local"
-              value={formData.scheduledTime}
+            <Label htmlFor="status">Status</Label>
+            <select
+              id="status"
+              name="status"
+              value={formData.status}
               onChange={handleChange}
-            />
+              className="w-full border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 rounded-md"
+            >
+              <option value="planned">Planned</option>
+              <option value="done">Done</option>
+              <option value="cancelled">Cancelled</option>
+            </select>
           </div>
         </div>
 
@@ -151,6 +226,7 @@ const ActivityForm = ({ tripId, stopId, placeId, onSuccess, onCancel }) => {
             value={formData.description}
             onChange={handleChange}
             placeholder="Any notes or details about this activity..."
+            maxLength={1000}
             rows={2}
           />
         </div>
@@ -159,7 +235,7 @@ const ActivityForm = ({ tripId, stopId, placeId, onSuccess, onCancel }) => {
         <div className="flex gap-4 pt-4">
           <Button
             type="submit"
-            disabled={loading || !formData.name.trim()}
+            disabled={loading || !formData.title.trim() || !formData.startTime || !formData.endTime}
             className="flex-1"
           >
             {loading ? 'Adding...' : 'Add Activity'}

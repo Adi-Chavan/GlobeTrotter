@@ -10,6 +10,7 @@ import UserProfile from './components/Profile/UserProfile';
 import TripCreateForm from './components/Trip/TripCreateForm';
 import MyTripsList from './components/Trip/MyTripsList';
 import TripDetailView from './components/TripDetailView';
+import ExplorePage from './components/ExplorePage';
 
 function App() {
   const user = useAtomValue(authUserAtom);
@@ -19,6 +20,7 @@ function App() {
       <Navbar />
       <Routes>
         <Route path="/" element={<Home />} />
+        <Route path="/explore" element={<ExplorePage />} />
 
         <Route
           path="/login"

@@ -22,7 +22,7 @@ import { useDeleteTripStop } from '../hooks/use-trip';
 import PlaceCard from './PlaceCard';
 import PlaceForm from './PlaceForm';
 
-const TripStopCard = ({ stop, tripId, order, onUpdate }) => {
+const TripStopCard = ({ stop, tripId, trip, order, onUpdate }) => {
   const [expanded, setExpanded] = useState(false);
   const [showAddPlace, setShowAddPlace] = useState(false);
   const { deleteStop, loading: deleteLoading } = useDeleteTripStop();
@@ -54,7 +54,8 @@ const TripStopCard = ({ stop, tripId, order, onUpdate }) => {
   const totalActivities = stop.places?.reduce((total, place) => total + (place.activities?.length || 0), 0) || 0;
   const totalCost = stop.places?.reduce((total, place) => {
     return total + (place.activities?.reduce((placeTotal, activity) => {
-      return placeTotal + (activity.cost || 0);
+      const cost = activity.estimatedCostRupees || activity.cost || 0;
+      return placeTotal + cost;
     }, 0) || 0);
   }, 0) || 0;
 
@@ -66,42 +67,41 @@ const TripStopCard = ({ stop, tripId, order, onUpdate }) => {
   };
 
   return (
-    <Card className="border-4 border-black shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] bg-gradient-to-r from-yellow-100 to-pink-100 overflow-hidden">
+    <Card>
       <CardHeader className="pb-4">
         <div className="flex items-start justify-between">
-          <div className="flex items-start gap-4 flex-1">
-            {/* Order Badge */}
-            <Badge className="bg-purple-200 text-purple-800 border-2 border-purple-400 font-black text-lg px-3 py-1 min-w-[2.5rem] text-center">
-              {stop.order}
-            </Badge>
-            
+          <div className="flex items-start gap-4 flex-1">            
             <div className="flex-1">
               <CardTitle className="text-xl font-black text-gray-900 mb-2 flex items-center gap-2">
                 <MapPin className="w-6 h-6 text-blue-600" />
-                {stop.name}
+                {stop.stopName || stop.name}
               </CardTitle>
               
-              <p className="text-gray-700 font-bold mb-3">{stop.location}</p>
+              <p className="text-gray-700 font-bold mb-3">
+                {stop.location && typeof stop.location === 'object' && stop.location.lat && stop.location.lng
+                  ? `${stop.location.lat}, ${stop.location.lng}`
+                  : (typeof stop.location === 'string' ? stop.location : 'Location not specified')}
+              </p>
               
-              {stop.description && (
-                <p className="text-gray-600 mb-3">{stop.description}</p>
+              {(stop.notes || stop.description) && (
+                <p className="text-gray-600 mb-3">{stop.notes || stop.description}</p>
               )}
               
               {/* Dates */}
               <div className="flex flex-wrap gap-4 mb-3">
-                {stop.arrivalDate && formatDate(stop.arrivalDate) && (
+                {(stop.startDate || stop.arrivalDate) && formatDate(stop.startDate || stop.arrivalDate) && (
                   <div className="flex items-center gap-2">
                     <Calendar className="w-4 h-4 text-green-600" />
                     <span className="font-bold text-sm">
-                      Arrive: {formatDate(stop.arrivalDate)}
+                      Arrive: {formatDate(stop.startDate || stop.arrivalDate)}
                     </span>
                   </div>
                 )}
-                {stop.departureDate && formatDate(stop.departureDate) && (
+                {(stop.endDate || stop.departureDate) && formatDate(stop.endDate || stop.departureDate) && (
                   <div className="flex items-center gap-2">
                     <Calendar className="w-4 h-4 text-red-600" />
                     <span className="font-bold text-sm">
-                      Depart: {formatDate(stop.departureDate)}
+                      Depart: {formatDate(stop.endDate || stop.departureDate)}
                     </span>
                   </div>
                 )}
@@ -109,19 +109,19 @@ const TripStopCard = ({ stop, tripId, order, onUpdate }) => {
               
               {/* Stats */}
               <div className="flex flex-wrap gap-3">
-                <Badge className="bg-blue-100 text-blue-800 border-2 border-blue-300 font-black">
+                <Badge>
                   <Building2 className="w-4 h-4 mr-1" />
                   {totalPlaces} {totalPlaces === 1 ? 'place' : 'places'}
                 </Badge>
                 
-                <Badge className="bg-green-100 text-green-800 border-2 border-green-300 font-black">
+                <Badge>
                   <Clock className="w-4 h-4 mr-1" />
                   {totalActivities} {totalActivities === 1 ? 'activity' : 'activities'}
                 </Badge>
                 
                 <Badge className={`border-2 font-black ${getCostColor(totalCost)}`}>
                   <DollarSign className="w-4 h-4 mr-1" />
-                  ${totalCost.toFixed(2)}
+                  ₹{totalCost.toFixed(2)}
                 </Badge>
               </div>
             </div>
@@ -130,9 +130,9 @@ const TripStopCard = ({ stop, tripId, order, onUpdate }) => {
           {/* Action Buttons */}
           <div className="flex gap-2">
             <Button
-              variant="outline"
+              variant="noShadow"
+              className="border-2 bg-red-50"
               size="sm"
-              className="border-2 border-black bg-white hover:bg-gray-100 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]"
             >
               <Edit className="w-4 h-4" />
             </Button>
@@ -140,28 +140,28 @@ const TripStopCard = ({ stop, tripId, order, onUpdate }) => {
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button
-                  variant="outline"
+                  variant="noShadow"
                   size="sm"
-                  className="border-2 border-red-500 bg-red-50 hover:bg-red-100 text-red-600 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]"
+                  className="border-2 bg-red-50 hover:bg-red-100 text-red-600"
                   disabled={deleteLoading}
                 >
                   <Trash2 className="w-4 h-4" />
                 </Button>
               </AlertDialogTrigger>
-              <AlertDialogContent className="border-4 border-black shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] bg-white">
+              <AlertDialogContent>
                 <AlertDialogHeader>
                   <AlertDialogTitle className="font-black text-xl">Delete Stop</AlertDialogTitle>
                   <AlertDialogDescription className="font-bold">
-                    Are you sure you want to delete "{stop.name}"? This action cannot be undone and will remove all places and activities in this stop.
+                    Are you sure you want to delete "{stop.stopName || stop.name}"? This action cannot be undone and will remove all places and activities in this stop.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                  <AlertDialogCancel className="border-2 border-black bg-white hover:bg-gray-100 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] font-black">
+                  <AlertDialogCancel>
                     Cancel
                   </AlertDialogCancel>
                   <AlertDialogAction 
                     onClick={handleDelete}
-                    className="bg-red-500 hover:bg-red-600 text-white border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] font-black"
+                    className="bg-red-500 hover:bg-red-600 text-white"
                   >
                     Delete Stop
                   </AlertDialogAction>
@@ -170,10 +170,10 @@ const TripStopCard = ({ stop, tripId, order, onUpdate }) => {
             </AlertDialog>
             
             <Button
-              variant="outline"
+              variant="reverse"
               size="sm"
               onClick={() => setExpanded(!expanded)}
-              className="border-2 border-black bg-white hover:bg-gray-100 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]"
+              className="bg-white hover:bg-gray-100"
             >
               {expanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
             </Button>
@@ -184,7 +184,7 @@ const TripStopCard = ({ stop, tripId, order, onUpdate }) => {
       {/* Expandable Places Section */}
       {expanded && (
         <CardContent className="pt-0">
-          <Separator className="mb-4 border-black border-2" />
+          <Separator className="mb-4 border-black border-1" />
           
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-lg font-black flex items-center gap-2">
@@ -196,19 +196,19 @@ const TripStopCard = ({ stop, tripId, order, onUpdate }) => {
               <DialogTrigger asChild>
                 <Button 
                   size="sm"
-                  className="bg-gradient-to-r from-purple-400 to-pink-500 hover:from-purple-500 hover:to-pink-600 text-white font-black border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] transition-all"
                 >
-                  <Plus className="w-4 h-4 mr-1" />
                   Add Place
                 </Button>
               </DialogTrigger>
               <DialogContent className="border-4 border-black shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] bg-white max-w-2xl">
                 <DialogHeader>
-                  <DialogTitle className="text-xl font-black">Add Place to {stop.name}</DialogTitle>
+                  <DialogTitle className="text-xl font-black">Add Place to {stop.stopName || stop.name}</DialogTitle>
                 </DialogHeader>
                 <PlaceForm 
                   tripId={tripId}
                   stopId={stop._id}
+                  stop={stop}
+                  trip={trip}
                   onSuccess={() => {
                     setShowAddPlace(false);
                     onUpdate();
@@ -228,6 +228,8 @@ const TripStopCard = ({ stop, tripId, order, onUpdate }) => {
                   place={place}
                   tripId={tripId}
                   stopId={stop._id}
+                  stop={stop}
+                  trip={trip}
                   onUpdate={onUpdate}
                 />
               ))}
@@ -239,7 +241,6 @@ const TripStopCard = ({ stop, tripId, order, onUpdate }) => {
               <Button 
                 onClick={() => setShowAddPlace(true)}
                 size="sm"
-                className="bg-gradient-to-r from-purple-400 to-pink-500 hover:from-purple-500 hover:to-pink-600 text-white font-black border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] transition-all"
               >
                 <Plus className="w-4 h-4 mr-1" />
                 Add First Place

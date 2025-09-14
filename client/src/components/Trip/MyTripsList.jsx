@@ -4,6 +4,7 @@ import { useMyTrips, useDeleteTrip } from '@/hooks/use-trip';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -25,13 +26,21 @@ import {
   EyeOff, 
   Edit, 
   Trash2,
-  ArrowRight 
+  ArrowRight,
+  ArrowLeft,
+  TrendingUp
 } from 'lucide-react';
+import TripVisualizer from './TripVisualizer';
 
 const MyTripsList = () => {
   const navigate = useNavigate();
   const { data: trips, isPending, error, refetch } = useMyTrips();
   const { mutateAsync: deleteTrip, isPending: isDeleting } = useDeleteTrip();
+  const [selectedTrip, setSelectedTrip] = useState(null);
+
+  useEffect(() => {
+    refetch();
+  }, []);
 
   useEffect(() => {
     refetch();
@@ -54,7 +63,13 @@ const MyTripsList = () => {
     });
   };
 
-  const formatBudget = (budget) => {
+  const formatBudget = (budget, budgetRupees) => {
+    // Handle new budgetRupees field first
+    if (budgetRupees !== undefined && budgetRupees !== null) {
+      return `₹${budgetRupees.toLocaleString()}`;
+    }
+    
+    // Fallback to old budget field for backward compatibility
     if (!budget || budget === null || budget === undefined) return 'No budget set';
     
     // Handle MongoDB Decimal128 format
@@ -69,16 +84,29 @@ const MyTripsList = () => {
     return `$${budgetValue.toLocaleString()}`;
   };
 
-  // Updated to use real spent amount from backend
-  const formatBudgetWithSpent = (budget, spent) => {
-    const budgetText = formatBudget(budget);
+  // Updated to use real spent amount from backend with new currency format
+  const formatBudgetWithSpent = (budget, budgetRupees, spent) => {
+    const budgetText = formatBudget(budget, budgetRupees);
     if (budgetText === 'No budget set') return budgetText;
     
     const spentValue = spent || 0;
-    const budgetValue = parseFloat(budgetText.replace(/[$,]/g, '')) || 0;
+    
+    // Extract budget value to calculate remaining
+    let budgetValue = 0;
+    if (budgetRupees !== undefined && budgetRupees !== null) {
+      budgetValue = budgetRupees;
+    } else if (budgetText.includes('₹')) {
+      budgetValue = parseFloat(budgetText.replace(/[₹,]/g, '')) || 0;
+    } else {
+      budgetValue = parseFloat(budgetText.replace(/[$,]/g, '')) || 0;
+    }
+    
     const remaining = budgetValue - spentValue;
     
-    return `${budgetText} (Spent: $${spentValue.toFixed(2)}, Remaining: $${remaining.toFixed(2)})`;
+    // Use the same currency symbol as budget
+    const currencySymbol = budgetText.includes('₹') ? '₹' : '$';
+    
+    return `${budgetText} (Spent: ${currencySymbol}${spentValue.toFixed(2)}, Remaining: ${currencySymbol}${remaining.toFixed(2)})`;
   };
 
   const calculateDuration = (startDate, endDate) => {
@@ -87,6 +115,14 @@ const MyTripsList = () => {
     const diffTime = Math.abs(end - start);
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
     return `${diffDays} day${diffDays !== 1 ? 's' : ''}`;
+  };
+
+  const handleViewVisualization = (trip) => {
+    setSelectedTrip(trip);
+  };
+
+  const handleBackToTrips = () => {
+    setSelectedTrip(null);
   };
 
   if (isPending) {
@@ -106,6 +142,35 @@ const MyTripsList = () => {
           <div className="text-xl font-bold">Failed to load trips</div>
           <p>{error.message}</p>
         </div>
+      </div>
+    );
+  }
+
+  // Show trip visualization if a trip is selected
+  if (selectedTrip) {
+    return (
+      <div className="container mx-auto px-4 py-8">
+        <div className="mb-6">
+          <Button
+            variant="outline"
+            onClick={handleBackToTrips}
+            className="mb-4"
+          >
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            Back to My Trips
+          </Button>
+        </div>
+        
+        <TripVisualizer 
+          trip={{
+            title: selectedTrip.title,
+            startDate: selectedTrip.startDate,
+            endDate: selectedTrip.endDate,
+            budget: selectedTrip.budgetRupees || 0,
+            totalEstimatedCost: selectedTrip.totalEstimatedCost || 0
+          }}
+          stops={selectedTrip.stops || []}
+        />
       </div>
     );
   }
@@ -133,7 +198,7 @@ const MyTripsList = () => {
 
       {/* Empty State */}
       {trips.length === 0 && (
-        <Card className="border-4 border-black shadow-[8px_8px_0px_0px_#000000] text-center py-12">
+        <Card className="text-center py-12">
           <CardContent>
             <MapPin className="size-16 mx-auto mb-4 text-muted-foreground" />
             <h3 className="text-2xl font-bold mb-2">No trips yet!</h3>
@@ -142,7 +207,7 @@ const MyTripsList = () => {
             </p>
             <Button
               onClick={() => navigate('/trips/new')}
-              className="bg-gradient-to-r from-blue-500 to-purple-600 text-white text-lg font-bold py-4 px-8 border-4 border-black shadow-[4px_4px_0px_0px_#000000]"
+              className="text-lg font-bold py-4 px-8"
             >
               <Plus className="size-5 mr-2" />
               Create Your First Trip
@@ -156,12 +221,11 @@ const MyTripsList = () => {
         {trips.map((trip) => (
           <Card 
             key={trip._id} 
-            className="border-4 border-black shadow-[4px_4px_0px_0px_#000000] hover:shadow-[6px_6px_0px_0px_#000000] transition-all"
           >
             <CardHeader className="pb-3">
               <div className="flex justify-between items-start">
                 <CardTitle className="text-xl font-bold line-clamp-2">
-                  {trip.name}
+                  {trip.title}
                 </CardTitle>
                 <div className="flex items-center gap-1">
                   {trip.isPublic ? (
@@ -195,7 +259,7 @@ const MyTripsList = () => {
               {/* Budget */}
               <div className="flex items-center gap-2 text-sm">
                 <DollarSign className="size-4" />
-                <span className="font-medium">{formatBudgetWithSpent(trip.budget, trip.totalSpent)}</span>
+                <span className="font-medium">{formatBudgetWithSpent(trip.budget, trip.budgetRupees, trip.totalSpent)}</span>
               </div>
 
               {/* Visibility Badge */}
@@ -220,6 +284,16 @@ const MyTripsList = () => {
                     View Details
                     <ArrowRight className="size-4 ml-2" />
                   </Link>
+                </Button>
+                
+                <Button
+                  onClick={() => handleViewVisualization(trip)}
+                  size="sm"
+                  variant="outline"
+                  className="border-2 border-blue-500 text-blue-500 hover:bg-blue-50"
+                  title="View Trip Visualization"
+                >
+                  <TrendingUp className="size-4" />
                 </Button>
                 
                 <Button

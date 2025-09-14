@@ -5,60 +5,59 @@ import { Label } from './ui/label';
 import { Textarea } from './ui/textarea';
 import { Alert, AlertDescription } from './ui/alert';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
+import DatePicker from './ui/date-picker';
 import { useAddPlace } from '../hooks/use-trip';
 import { Building2, MapPin, Clock, Star } from 'lucide-react';
 
-const PlaceForm = ({ tripId, stopId, onSuccess, onCancel }) => {
+const PlaceForm = ({ tripId, stopId, stop, trip, onSuccess, onCancel }) => {
   const [formData, setFormData] = useState({
-    name: '',
-    description: '',
+    placeName: '', // Changed from 'name' to match new model
+    notes: '', // Changed from 'description' to match new model
     address: '',
-    category: '',
-    visitTime: '',
-    rating: ''
+    startTime: '', // Added startTime field
+    endTime: '', // Added endTime field
+    location: {
+      lat: '',
+      lng: ''
+    }
   });
 
   const { addPlace, loading, error } = useAddPlace();
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }));
+    
+    // Handle nested location object
+    if (name === 'lat' || name === 'lng') {
+      setFormData(prev => ({
+        ...prev,
+        location: {
+          ...prev.location,
+          [name]: value
+        }
+      }));
+    } else {
+      setFormData(prev => ({
+        ...prev,
+        [name]: value
+      }));
+    }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     
-    if (!formData.name.trim()) {
+    if (!formData.placeName.trim() || !formData.startTime || !formData.endTime) {
       return;
     }
 
     try {
-      const placeData = {
-        ...formData,
-        rating: formData.rating ? parseFloat(formData.rating) : undefined
-      };
-      
-      await addPlace(tripId, stopId, placeData);
+      await addPlace(tripId, stopId, formData);
       onSuccess();
     } catch (err) {
       console.error('Failed to add place:', err);
     }
   };
-
-  const categories = [
-    'Restaurant',
-    'Hotel',
-    'Attraction',
-    'Museum',
-    'Park',
-    'Shopping',
-    'Entertainment',
-    'Transportation',
-    'Other'
-  ];
 
   return (
     <div className="w-full">
@@ -74,13 +73,14 @@ const PlaceForm = ({ tripId, stopId, onSuccess, onCancel }) => {
         {/* Place Name and Address - Horizontal */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label htmlFor="name">Place Name *</Label>
+            <Label htmlFor="placeName">Place Name *</Label>
             <Input
-              id="name"
-              name="name"
-              value={formData.name}
+              id="placeName"
+              name="placeName"
+              value={formData.placeName}
               onChange={handleChange}
               placeholder="e.g., Eiffel Tower, Local Cafe"
+              maxLength={150}
               required
             />
           </div>
@@ -93,64 +93,85 @@ const PlaceForm = ({ tripId, stopId, onSuccess, onCancel }) => {
               value={formData.address}
               onChange={handleChange}
               placeholder="e.g., Champ de Mars, 5 Av. Anatole France"
+              maxLength={300}
             />
           </div>
         </div>
 
-        {/* Category, Visit Time, and Rating - Horizontal */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="space-y-2">
-            <Label htmlFor="category">Category</Label>
-            <select
-              id="category"
-              name="category"
-              value={formData.category}
-              onChange={handleChange}
-              className="w-full border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 rounded-md"
-            >
-              <option value="">Select category</option>
-              {categories.map((cat) => (
-                <option key={cat} value={cat}>{cat}</option>
-              ))}
-            </select>
-          </div>
+        {/* Start and End Times - Horizontal */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <DatePicker
+            id="startTime"
+            name="startTime"
+            label="Start Time"
+            type="datetime-local"
+            value={formData.startTime}
+            onChange={handleChange}
+            required
+            tripStartDate={trip?.startDate}
+            tripEndDate={trip?.endDate}
+            minDate={stop?.startDate}
+            maxDate={stop?.endDate}
+          />
 
-          <div className="space-y-2">
-            <Label htmlFor="visitTime">Visit Time</Label>
-            <Input
-              id="visitTime"
-              name="visitTime"
-              value={formData.visitTime}
-              onChange={handleChange}
-              placeholder="e.g., 10:00 AM, Evening"
-            />
-          </div>
+          <DatePicker
+            id="endTime"
+            name="endTime"
+            label="End Time"
+            type="datetime-local"
+            value={formData.endTime}
+            onChange={handleChange}
+            required
+            tripStartDate={trip?.startDate}
+            tripEndDate={trip?.endDate}
+            minDate={formData.startTime || stop?.startDate}
+            maxDate={stop?.endDate}
+          />
+        </div>
 
+        {/* Location Coordinates - Horizontal */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <Label htmlFor="rating">Rating (1-5)</Label>
+            <Label htmlFor="lat">Latitude</Label>
             <Input
-              id="rating"
-              name="rating"
+              id="lat"
+              name="lat"
               type="number"
-              min="1"
-              max="5"
-              step="0.1"
-              value={formData.rating}
+              step="any"
+              min="-90"
+              max="90"
+              value={formData.location.lat}
               onChange={handleChange}
-              placeholder="e.g., 4.5"
+              placeholder="e.g., 48.8566"
+            />
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="lng">Longitude</Label>
+            <Input
+              id="lng"
+              name="lng"
+              type="number"
+              step="any"
+              min="-180"
+              max="180"
+              value={formData.location.lng}
+              onChange={handleChange}
+              placeholder="e.g., 2.3522"
             />
           </div>
         </div>
 
-        {/* Description - Full Width */}
+        {/* Notes - Full Width */}
         <div className="space-y-2">
-          <Label htmlFor="description">Description</Label>
+          <Label htmlFor="notes">Notes</Label>
           <Textarea
-            id="description"
-            name="description"
-            value={formData.description}
+            id="notes"
+            name="notes"
+            value={formData.notes}
             onChange={handleChange}
             placeholder="What makes this place special? Any notes or tips?"
+            maxLength={500}
             rows={2}
           />
         </div>
@@ -159,7 +180,7 @@ const PlaceForm = ({ tripId, stopId, onSuccess, onCancel }) => {
         <div className="flex gap-4 pt-4">
           <Button
             type="submit"
-            disabled={loading || !formData.name.trim()}
+            disabled={loading || !formData.placeName.trim() || !formData.startTime || !formData.endTime}
             className="flex-1"
           >
             {loading ? 'Adding Place...' : 'Add Place'}

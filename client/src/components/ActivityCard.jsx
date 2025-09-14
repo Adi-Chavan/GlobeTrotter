@@ -64,13 +64,13 @@ const ActivityCard = ({ activity, tripId, stopId, placeId, onUpdate }) => {
   };
 
   return (
-    <Card className="border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] bg-gradient-to-r from-green-50 to-blue-50">
+    <Card className="bg-gradient-to-r from-green-50 to-blue-50">
       <CardContent className="p-3">
         <div className="flex items-start justify-between">
           <div className="flex-1">
             <h5 className="font-black text-gray-900 mb-2 flex items-center gap-2">
               <Activity className="w-4 h-4 text-green-600" />
-              {activity.name}
+              {activity.title || activity.name}
             </h5>
             
             {activity.description && (
@@ -84,12 +84,13 @@ const ActivityCard = ({ activity, tripId, stopId, placeId, onUpdate }) => {
                 </Badge>
               )}
               
-              {activity.cost !== undefined && activity.cost !== null && (
-                <Badge className={`border-2 font-black text-xs ${getCostColor(activity.cost)}`}>
+              {(activity.estimatedCostRupees !== undefined && activity.estimatedCostRupees !== null) || 
+               (activity.cost !== undefined && activity.cost !== null) ? (
+                <Badge className={`border-2 font-black text-xs ${getCostColor(activity.estimatedCostRupees || activity.cost)}`}>
                   <DollarSign className="w-3 h-3 mr-1" />
-                  ${activity.cost.toFixed(2)}
+                  ₹{(activity.estimatedCostRupees || activity.cost).toFixed(2)}
                 </Badge>
-              )}
+              ) : null}
               
               {activity.duration && (
                 <Badge className="bg-blue-100 text-blue-700 border-2 border-blue-300 font-black text-xs">
@@ -99,10 +100,10 @@ const ActivityCard = ({ activity, tripId, stopId, placeId, onUpdate }) => {
               )}
             </div>
             
-            {activity.scheduledTime && formatDateTime(activity.scheduledTime) && (
+            {(activity.startTime || activity.scheduledTime) && formatDateTime(activity.startTime || activity.scheduledTime) && (
               <div className="flex items-center gap-1 text-xs font-bold text-gray-600">
                 <Calendar className="w-3 h-3" />
-                <span>{formatDateTime(activity.scheduledTime)}</span>
+                <span>{formatDateTime(activity.startTime || activity.scheduledTime)}</span>
               </div>
             )}
           </div>
@@ -110,9 +111,9 @@ const ActivityCard = ({ activity, tripId, stopId, placeId, onUpdate }) => {
           {/* Action Buttons */}
           <div className="flex gap-1 ml-2">
             <Button
-              variant="outline"
+              variant="noShadow"
               size="sm"
-              className="border-2 border-black bg-white hover:bg-gray-100 shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] p-1"
+              className="bg-white"
             >
               <Edit className="w-3 h-3" />
             </Button>
@@ -120,9 +121,9 @@ const ActivityCard = ({ activity, tripId, stopId, placeId, onUpdate }) => {
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button
-                  variant="outline"
+                  variant="noShadow"
                   size="sm"
-                  className="border-2 border-red-500 bg-red-50 hover:bg-red-100 text-red-600 shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] p-1"
+                  className="border-2 bg-red-50 hover:bg-red-100 text-red-600"
                   disabled={deleteLoading}
                 >
                   <Trash2 className="w-3 h-3" />
@@ -132,7 +133,7 @@ const ActivityCard = ({ activity, tripId, stopId, placeId, onUpdate }) => {
                 <AlertDialogHeader>
                   <AlertDialogTitle className="font-black text-lg">Delete Activity</AlertDialogTitle>
                   <AlertDialogDescription className="font-bold">
-                    Are you sure you want to delete "{activity.name}"? This action cannot be undone.
+                    Are you sure you want to delete "{activity.title || activity.name}"? This action cannot be undone.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>

@@ -63,10 +63,10 @@ const UserProfile = () => {
 
   const initials = user?.name
     ? user.name
-        .split(' ')
-        .map((p) => p[0])
-        .slice(0, 2)
-        .join('')
+      .split(' ')
+      .map((p) => p[0])
+      .slice(0, 2)
+      .join('')
     : (user?.email?.[0] || 'U').toUpperCase();
 
   if (!user) {
@@ -80,6 +80,9 @@ const UserProfile = () => {
       </div>
     );
   }
+
+//   console.log('user object:', user)
+//   console.log('createdAt value:', user.createdAt)
 
   return (
     <div className="container mx-auto px-4 py-8">
@@ -120,7 +123,7 @@ const UserProfile = () => {
                   <div className="flex items-center gap-3 text-sm">
                     <MapPin className="size-4 text-muted-foreground" />
                     <span>
-                      {user.city || user.country 
+                      {user.city || user.country
                         ? `${user.city || ''} ${user.city && user.country ? ',' : ''} ${user.country || ''}`
                         : 'Location not set'
                       }
@@ -129,11 +132,11 @@ const UserProfile = () => {
                   <div className="flex items-center gap-3 text-sm">
                     <Calendar className="size-4 text-muted-foreground" />
                     <span>
-                      Joined {user.createdAt 
-                        ? new Date(user.createdAt).toLocaleDateString('en-US', { 
-                            year: 'numeric', 
-                            month: 'long' 
-                          })
+                      Joined {user?.createdAt && new Date(user.createdAt).getTime()
+                        ? new Date(user.createdAt).toLocaleDateString('en-US', {
+                          year: 'numeric',
+                          month: 'long'
+                        })
                         : 'Unknown'
                       }
                     </span>
@@ -222,14 +225,14 @@ const UserProfile = () => {
                         </Label>
                         <p className="text-lg font-medium mt-1">{user.name || 'Not provided'}</p>
                       </div>
-                      
+
                       <div className="p-4 border rounded-lg">
                         <Label className="text-sm font-medium text-muted-foreground">
                           Email Address
                         </Label>
                         <p className="text-lg font-medium mt-1">{user.email}</p>
                       </div>
-                      
+
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="p-4 border rounded-lg">
                           <Label className="text-sm font-medium text-muted-foreground">
@@ -239,7 +242,7 @@ const UserProfile = () => {
                             {user.phoneNumber || 'Not provided'}
                           </p>
                         </div>
-                        
+
                         <div className="p-4 border rounded-lg">
                           <Label className="text-sm font-medium text-muted-foreground">
                             Role
@@ -249,7 +252,7 @@ const UserProfile = () => {
                           </p>
                         </div>
                       </div>
-                      
+
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="p-4 border rounded-lg">
                           <Label className="text-sm font-medium text-muted-foreground">
@@ -257,7 +260,7 @@ const UserProfile = () => {
                           </Label>
                           <p className="text-lg font-medium mt-1">{user.city || 'Not provided'}</p>
                         </div>
-                        
+
                         <div className="p-4 border rounded-lg">
                           <Label className="text-sm font-medium text-muted-foreground">
                             Country
