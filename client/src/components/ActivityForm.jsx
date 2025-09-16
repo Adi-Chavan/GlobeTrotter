@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
@@ -7,7 +7,8 @@ import { Alert, AlertDescription } from './ui/alert';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import DatePicker from './ui/date-picker';
 import { useAddActivity } from '../hooks/use-trip';
-import { Activity, DollarSign, Clock, Calendar } from 'lucide-react';
+import { Activity, DollarSign, Clock, Calendar, AlertTriangle } from 'lucide-react';
+import { findTimeOverlaps, formatOverlapMessage } from '../lib/utils';
 
 const ActivityForm = ({ tripId, stopId, placeId, place, stop, trip, onSuccess, onCancel }) => {
   const [formData, setFormData] = useState({
@@ -22,7 +23,8 @@ const ActivityForm = ({ tripId, stopId, placeId, place, stop, trip, onSuccess, o
     duration: '' // Will be computed automatically
   });
 
-  // Helper function to safely format dates for input
+  const [overlapError, setOverlapError] = useState('');
+  const { addActivity, loading, error } = useAddActivity();
   const formatDateForInput = (dateInput) => {
     if (!dateInput) return undefined;
     try {
@@ -45,11 +47,54 @@ const ActivityForm = ({ tripId, stopId, placeId, place, stop, trip, onSuccess, o
     }
   };
 
+  // Helper function to set date to end of day (23:59:59)
+  const formatEndOfDay = (dateInput) => {
+    if (!dateInput) return undefined;
+    
+    try {
+      let date;
+      if (typeof dateInput === 'string') {
+        date = new Date(dateInput);
+      } else if (dateInput instanceof Date) {
+        date = new Date(dateInput);
+      } else {
+        return undefined;
+      }
+      
+      if (isNaN(date.getTime())) return undefined;
+      
+      // Set to end of day: 23:59:59.999
+      date.setHours(23, 59, 59, 999);
+      
+      return date.toISOString();
+    } catch (error) {
+      console.warn('Error formatting end of day:', error, dateInput);
+      return undefined;
+    }
+  };
+
   // Get properly formatted place dates
   const placeStartTime = formatDateForInput(place?.startTime);
-  const placeEndTime = formatDateForInput(place?.endTime);
+  const placeEndTime = formatEndOfDay(place?.endTime); // Set to end of day
 
-  const { addActivity, loading, error } = useAddActivity();
+  // Check for time overlaps when start/end times change
+  useEffect(() => {
+    if (formData.startTime && formData.endTime && place?.activities) {
+      const overlapResult = findTimeOverlaps(
+        formData.startTime,
+        formData.endTime,
+        place.activities
+      );
+      
+      if (overlapResult.hasOverlap) {
+        setOverlapError(formatOverlapMessage(overlapResult.conflictingItems, 'activity'));
+      } else {
+        setOverlapError('');
+      }
+    } else {
+      setOverlapError('');
+    }
+  }, [formData.startTime, formData.endTime, place?.activities]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -64,6 +109,11 @@ const ActivityForm = ({ tripId, stopId, placeId, place, stop, trip, onSuccess, o
     
     if (!formData.title.trim() || !formData.startTime || !formData.endTime) {
       return;
+    }
+
+    // Check for overlaps before submitting
+    if (overlapError) {
+      return; // Don't submit if there are overlaps
     }
 
     try {
@@ -99,6 +149,15 @@ const ActivityForm = ({ tripId, stopId, placeId, place, stop, trip, onSuccess, o
           <Alert>
             <AlertDescription>
               {error}
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {overlapError && (
+          <Alert variant="destructive">
+            <AlertTriangle className="h-4 w-4" />
+            <AlertDescription>
+              {overlapError}
             </AlertDescription>
           </Alert>
         )}
@@ -235,7 +294,7 @@ const ActivityForm = ({ tripId, stopId, placeId, place, stop, trip, onSuccess, o
         <div className="flex gap-4 pt-4">
           <Button
             type="submit"
-            disabled={loading || !formData.title.trim() || !formData.startTime || !formData.endTime}
+            disabled={loading || !formData.title.trim() || !formData.startTime || !formData.endTime || overlapError}
             className="flex-1"
           >
             {loading ? 'Adding...' : 'Add Activity'}

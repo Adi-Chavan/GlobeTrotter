@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
@@ -7,7 +7,8 @@ import { Alert, AlertDescription } from './ui/alert';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import DatePicker from './ui/date-picker';
 import { useAddTripStop } from '../hooks/use-trip';
-import { MapPin, Calendar, Clock } from 'lucide-react';
+import { MapPin, Calendar, Clock, AlertTriangle } from 'lucide-react';
+import { findDateOverlaps, formatOverlapMessage } from '../lib/utils';
 
 const TripStopForm = ({ tripId, trip, onSuccess, onCancel }) => {
   const [formData, setFormData] = useState({
@@ -21,7 +22,81 @@ const TripStopForm = ({ tripId, trip, onSuccess, onCancel }) => {
     }
   });
 
+  const [overlapError, setOverlapError] = useState('');
   const { addStop, loading, error } = useAddTripStop();
+
+  // Helper function to format dates for DatePicker input
+  const formatDateForInput = (dateInput) => {
+    if (!dateInput) return undefined;
+    
+    try {
+      let date;
+      if (typeof dateInput === 'string') {
+        date = new Date(dateInput);
+      } else if (dateInput instanceof Date) {
+        date = dateInput;
+      } else {
+        return undefined;
+      }
+      
+      if (isNaN(date.getTime())) return undefined;
+      
+      // Return ISO string which can be parsed by DatePicker
+      return date.toISOString();
+    } catch (error) {
+      console.warn('Error formatting date:', error, dateInput);
+      return undefined;
+    }
+  };
+
+  // Helper function to set date to end of day (23:59:59)
+  const formatEndOfDay = (dateInput) => {
+    if (!dateInput) return undefined;
+    
+    try {
+      let date;
+      if (typeof dateInput === 'string') {
+        date = new Date(dateInput);
+      } else if (dateInput instanceof Date) {
+        date = new Date(dateInput);
+      } else {
+        return undefined;
+      }
+      
+      if (isNaN(date.getTime())) return undefined;
+      
+      // Set to end of day: 23:59:59.999
+      date.setHours(23, 59, 59, 999);
+      
+      return date.toISOString();
+    } catch (error) {
+      console.warn('Error formatting end of day:', error, dateInput);
+      return undefined;
+    }
+  };
+
+  // Get properly formatted trip dates
+  const tripStartDate = formatDateForInput(trip?.startDate);
+  const tripEndDate = formatEndOfDay(trip?.endDate); // Set to end of day
+
+  // Check for date overlaps when dates change
+  useEffect(() => {
+    if (formData.startDate && formData.endDate && trip?.stops) {
+      const overlapResult = findDateOverlaps(
+        formData.startDate,
+        formData.endDate,
+        trip.stops
+      );
+      
+      if (overlapResult.hasOverlap) {
+        setOverlapError(formatOverlapMessage(overlapResult.conflictingItems, 'stop'));
+      } else {
+        setOverlapError('');
+      }
+    } else {
+      setOverlapError('');
+    }
+  }, [formData.startDate, formData.endDate, trip?.stops]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -50,6 +125,11 @@ const TripStopForm = ({ tripId, trip, onSuccess, onCancel }) => {
       return;
     }
 
+    // Check for overlaps before submitting
+    if (overlapError) {
+      return; // Don't submit if there are overlaps
+    }
+
     try {
       await addStop(tripId, formData);
       onSuccess();
@@ -65,6 +145,15 @@ const TripStopForm = ({ tripId, trip, onSuccess, onCancel }) => {
           <Alert>
             <AlertDescription>
               {error}
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {overlapError && (
+          <Alert variant="destructive">
+            <AlertTriangle className="h-4 w-4" />
+            <AlertDescription>
+              {overlapError}
             </AlertDescription>
           </Alert>
         )}
@@ -125,8 +214,8 @@ const TripStopForm = ({ tripId, trip, onSuccess, onCancel }) => {
             value={formData.startDate}
             onChange={handleChange}
             required
-            tripStartDate={trip?.startDate}
-            tripEndDate={trip?.endDate}
+            tripStartDate={tripStartDate}
+            tripEndDate={tripEndDate}
           />
 
           <DatePicker
@@ -137,9 +226,10 @@ const TripStopForm = ({ tripId, trip, onSuccess, onCancel }) => {
             value={formData.endDate}
             onChange={handleChange}
             required
-            tripStartDate={trip?.startDate}
-            tripEndDate={trip?.endDate}
-            minDate={formData.startDate} // End date should be after start date
+            tripStartDate={tripStartDate}
+            tripEndDate={tripEndDate}
+            minDate={formData.startDate || tripStartDate}
+            maxDate={tripEndDate}
           />
         </div>
 
@@ -161,7 +251,7 @@ const TripStopForm = ({ tripId, trip, onSuccess, onCancel }) => {
         <div className="flex gap-4 pt-4">
           <Button
             type="submit"
-            disabled={loading || !formData.stopName.trim()}
+            disabled={loading || !formData.stopName.trim() || overlapError}
             className="flex-1"
           >
             {loading ? 'Adding Stop...' : 'Add Stop'}

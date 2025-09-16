@@ -240,7 +240,7 @@ const TripDetailView = () => {
               </DialogHeader>
               <TripStopForm
                 tripId={tripId}
-                trip={trip}
+                trip={{...trip, stops: stops}}
                 onSuccess={handleStopAdded}
                 onCancel={() => setShowAddStop(false)}
               />

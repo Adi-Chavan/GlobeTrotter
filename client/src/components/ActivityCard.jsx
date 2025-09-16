@@ -17,6 +17,12 @@ import { useDeleteActivity } from '../hooks/use-trip';
 const ActivityCard = ({ activity, tripId, stopId, placeId, onUpdate }) => {
   const { deleteActivity, loading: deleteLoading } = useDeleteActivity();
 
+  // Safety check for activity object
+  if (!activity) {
+    console.warn('ActivityCard: No activity provided');
+    return null;
+  }
+
   // Helper function to safely format dates
   const formatDateTime = (dateString) => {
     if (!dateString) return null;
@@ -57,9 +63,10 @@ const ActivityCard = ({ activity, tripId, stopId, placeId, onUpdate }) => {
   };
 
   const getCostColor = (cost) => {
-    if (cost === 0) return 'bg-gray-100 text-gray-600 border-gray-300';
-    if (cost < 25) return 'bg-green-100 text-green-700 border-green-300';
-    if (cost < 100) return 'bg-yellow-100 text-yellow-700 border-yellow-300';
+    const numericCost = Number(cost) || 0;
+    if (numericCost === 0) return 'bg-gray-100 text-gray-600 border-gray-300';
+    if (numericCost < 25) return 'bg-green-100 text-green-700 border-green-300';
+    if (numericCost < 100) return 'bg-yellow-100 text-yellow-700 border-yellow-300';
     return 'bg-red-100 text-red-700 border-red-300';
   };
 
@@ -86,9 +93,9 @@ const ActivityCard = ({ activity, tripId, stopId, placeId, onUpdate }) => {
               
               {(activity.estimatedCostRupees !== undefined && activity.estimatedCostRupees !== null) || 
                (activity.cost !== undefined && activity.cost !== null) ? (
-                <Badge className={`border-2 font-black text-xs ${getCostColor(activity.estimatedCostRupees || activity.cost)}`}>
+                <Badge className={`border-2 font-black text-xs ${getCostColor((activity.estimatedCostRupees || activity.cost) || 0)}`}>
                   <DollarSign className="w-3 h-3 mr-1" />
-                  ₹{(activity.estimatedCostRupees || activity.cost).toFixed(2)}
+                  ₹{(Number((activity.estimatedCostRupees || activity.cost) || 0)).toFixed(2)}
                 </Badge>
               ) : null}
               
